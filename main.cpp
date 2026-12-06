@@ -1,5 +1,6 @@
 #include "raylib.h"
 #include <iostream>
+#include <ctime>
 
 using namespace std;
 
@@ -26,20 +27,52 @@ class Player {
     }
 };
 
+class Enemy{
+  private:
+    Vector2 position;
+    Vector2 size = {20, 40};
+    int speed = 550;
+
+  public:
+    Enemy() {
+        position = {GetScreenWidth() + 25 ,GetRandomValue(1, GetScreenHeight() - 1)};
+    }
+    void move() {
+        float dt = GetFrameTime();
+        if (position.x > -50) position.x -= speed * dt;
+    }
+    void draw() {
+        DrawRectangleV(position, size, BLUE);
+    }
+};
+
 int main() {
     InitWindow(0, 0, "Dragon Ball: SEECS");
     SetTargetFPS(60);
 
+    SetRandomSeed(time(0)); // seed is fixed for development. will change it later
+    float timeAccumulated = 0;
+
     Player player;
+    Enemy enemies[200];
+    int i = -1;
     
     while(!WindowShouldClose()) {
         BeginDrawing();
         ClearBackground(RAYWHITE);
-
-        DrawText("Dragon Ball SEECS", GetScreenWidth()/2 - 100, 0, 20, DARKBLUE);
+        
+        timeAccumulated += GetFrameTime();
+        if (i == -1 || timeAccumulated > 1) {
+            i = (i + 1) % 200;
+            timeAccumulated -= 1;
+        }
+        for (int j =0; j <= i; ++j)
+            enemies[j].move();
         player.move();
+        DrawText("Dragon Ball SEECS", GetScreenWidth()/2 - 100, 0, 20, DARKBLUE);
         player.draw();
-
+        for (int j =0; j <= i; ++j)
+            enemies[j].draw();
         EndDrawing();
     }
     CloseWindow();
