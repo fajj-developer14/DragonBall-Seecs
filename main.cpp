@@ -1,5 +1,6 @@
 #include "raylib.h"
 #include <iostream>
+#include <variant>
 #include <ctime>
 
 using namespace std;
@@ -11,79 +12,115 @@ float GetRandomFloat(float min, float max) {
     return min + scale * (max - min);
 }
 
+struct Circle {
+    Vector2 center;
+    float radius;
+};
+
+using Hitbox = variant<Rectangle, Circle>;
+
+enum AttackType {deathBeam, kamehameha, spiritBall};
+
+struct enemyAttackConfig {
+    AttackType attackType;
+    float speed;
+    int width;
+    int height;
+    int radius;
+    int damage;
+};
+
+struct enemyConfig {
+    AttackType attackType;
+    Vector2 position;
+    int width;
+    int height;
+    int health;
+    int attackNum;
+    float cooldown;
+    bool isActive;
+};
+
+
 class Player {
   private:
     Vector2 position;
     int radiusX = 15;
-    int radiusY = 25;
-    int speed = 350;     //400 px per second
+    int radiusY = 35;
+    int speed = 400;     //400 px per second
 
   public:
     Player() {
-        position = {20, static_cast<float>(GetScreenHeight()/2)};   //to place the player in the middle
+        position = {radiusX+10, static_cast<float>(GetScreenHeight()/2)};   //to place the player in the middle
     }
     void update() {
         float dt = GetFrameTime();   //get the time duration from the last frame in seconds
         if (IsKeyDown(KEY_W) && (position.y - speed*dt - radiusY - 1) > 0)  position.y -= speed * dt;
         if (IsKeyDown(KEY_S) && (position.y + speed*dt + radiusY + 1) < GetScreenHeight()) position.y += speed * dt;
-        if (IsKeyDown(KEY_A) && (position.x - speed*dt - radiusX - 1) > 0) position.x -= speed * dt;
-        if (IsKeyDown(KEY_D) && (position.x + speed*dt + radiusX + 1) < GetScreenWidth()) position.x += speed * dt;
+        // if (IsKeyDown(KEY_A) && (position.x - speed*dt - radiusX - 1) > 0) position.x -= speed * dt;
+        // if (IsKeyDown(KEY_D) && (position.x + speed*dt + radiusX + 1) < GetScreenWidth()) position.x += speed * dt;
     }
     void draw() {
         DrawEllipseV(position, radiusX, radiusY, RED);
     }
 };
 
-class Enemy{
+class EnemyAttack{
   private:
     Vector2 position;
-    Vector2 size = {20, 40};
-    float speed;
+    enemyAttackConfig config;
     bool isActive;
-
   public:
-    Enemy() {  // empty constructor needed for array 
-        position = {GetScreenWidth() + 25, GetRandomValue(1, GetScreenHeight() - 20)};
+    EnemyAttack() {  // empty constructor needed for array 
         isActive = false;
     }
-    void initialize(float speedVal) {
-        speed = speedVal;
+    void initialize(enemyAttackConfig c) {
+        config = c;
         position = {GetScreenWidth() + 25, GetRandomValue(1, GetScreenHeight() - 20)};
         isActive = true;
-    }
+
+    }    
     void update() {
         float dt = GetFrameTime();
-        position.x -= speed * dt;  //change this later as well
-        if (position.x < -30) isActive = false;
+        position.x -= config.speed * dt;  //change this later as well
+        if (position.x < -100) isActive = false;
     }
     void draw() {
-        DrawRectangleV(position, size, BLUE);
+        if (config.attackType == spiritBall) {
+            DrawCircleV(position, config.radius, RED);
+        }
+        else {
+            DrawRectangle(position.x, position.y, config.width, config.height, BLUE);
+        }
     }
     bool getIsActive() {
         return isActive;
     }
+    Hitbox GetHitbox() {
+        if (config.attackType == spiritBall) {
+            return Circle{position, config.radius};
+        }
+        return Rectangle{position.x, position.y, config.width, config.height};
+    }
 };
 
-class EnemyManager {
+class EnemyAttackManager {
     private:
-        Enemy enemyPool[30];
-        float maxSpawnTime = 1.75;
-        float minSpawnTime = 0.5;
-        float maxSpeed = 1000;
-        float minSpeed = 400;
-        float accumulatedTime = 0;
+        enemyAttackConfig dBeam = {deathBeam, 2000, 200, 25, -1, 30};
+        enemyAttackConfig kamehamehaWave = {kamehameha, 1500, 150, 25, -1, 20 };
+        enemyAttackConfig spiritB = {spiritBall, 1000, -1, -1, 25, 15 };
+        enemyAttackConfig configs[3] = {dBeam, kamehamehaWave, spiritB};
+
+        EnemyAttack enemyPool[30];
+
     public:
-        void spawn() {
-            accumulatedTime += GetFrameTime();
-            float spawnTime = GetRandomFloat(minSpawnTime, maxSpawnTime);
-            while (accumulatedTime >= spawnTime) {
-                for(int i =0; i < 30; ++i) {
-                    if (!enemyPool[i].getIsActive()) {
-                        enemyPool[i].initialize(GetRandomValue(minSpeed, maxSpeed));
-                        break;
-                    }
+        void spawn(AttackType attackType, int numOfAttacks) {
+            int count = 0;
+            for(int i = 0; i < 30 && count < numOfAttacks; ++i) {
+                if (!enemyPool[i].getIsActive()) {
+                    enemyPool[i].initialize(configs[attackType]);
+                    ++count;
                 }
-                accumulatedTime -= spawnTime;
             }
         }
         void update() {
@@ -102,6 +139,65 @@ class EnemyManager {
         }
 };
 
+class Enemy 
+{
+    private:
+        enemyConfig config;
+        float timer;
+        bool isActive;
+    public:
+        Enemy(enemyConfig c) : config(c) {
+            timer = 0;
+            isActive = true;
+        }
+        void Attack(EnemyAttackManager &attackManager) {
+            attackManager.spawn(config.attackType, config.attackNum);
+        }
+        void update(EnemyAttackManager &attackManager) {
+            timer += GetFrameTime();
+            while (timer > config.cooldown) {
+                Attack(attackManager);
+                timer -= config.cooldown;
+            }
+        }
+        bool getIsActive() {
+            return isActive;
+        }
+        void draw() {
+            Vector2 size = {config.width, config.height};
+            Vector2 pos = {config.position.x - config.width / 2.0f, config.position.y - config.height / 2.0f};
+            DrawRectangleV(pos, size, GREEN);
+        }
+};
+
+class EnemyManager
+{
+    private:
+        enemyConfig friezaConfig = {deathBeam, {GetScreenWidth()-70, GetScreenHeight() * 0.20f}, 40, 100, 200, 2, 4.0};
+        enemyConfig cellConfig = {kamehameha, {GetScreenWidth()-70, GetScreenHeight() * 0.50f}, 40, 100, 100, 1, 0.5};
+        enemyConfig buuConfig = {spiritBall, {GetScreenWidth()-70, GetScreenHeight() * 0.80f}, 40, 100, 150, 4, 1.3};
+        EnemyAttackManager& attackManager;
+        Enemy enemies[3] = {Enemy(friezaConfig), Enemy(cellConfig), Enemy(buuConfig)};
+
+    public:
+        EnemyManager(EnemyAttackManager& e) : attackManager(e) {}
+        void update() {
+            for (int i = 0; i < 3; ++i) {
+                if (enemies[i].getIsActive()) {
+                    enemies[i].update(attackManager);
+                }
+            }
+            attackManager.update();
+        }
+        void draw() {
+            for (int i = 0; i < 3; ++i) {
+                if (enemies[i].getIsActive()) {
+                    enemies[i].draw();
+                }
+            }
+            attackManager.draw();
+        }       
+};
 
 int main() {
     InitWindow(0, 0, "Dragon Ball: SEECS");
@@ -110,16 +206,15 @@ int main() {
     SetRandomSeed(time(0)); // seed is fixed for development. will change it later
 
     Player player;
-    EnemyManager enemies;
+    EnemyAttackManager attackManager;
+    EnemyManager enemies(attackManager);
     
     while(!WindowShouldClose()) {
         BeginDrawing();
         ClearBackground(RAYWHITE);
-        
-       
-        enemies.spawn();
-        player.update();
+         
         enemies.update();
+        player.update();
         DrawText("Dragon Ball SEECS", GetScreenWidth()/2 - 100, 0, 20, DARKBLUE);
         player.draw();
         enemies.draw();
