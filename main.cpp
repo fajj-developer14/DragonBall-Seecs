@@ -1,23 +1,20 @@
 #include "raylib.h"
 #include <iostream>
-#include <variant>
 #include <ctime>
+#include <assert.h>
 
 using namespace std;
 
+struct Circle {
+    Vector2 centre;
+    float radius;
+};
 
 //function to generate random float;
 float GetRandomFloat(float min, float max) {
     float scale = static_cast<float>(GetRandomValue(0, 1000000)) / 1000000.0f;
     return min + scale * (max - min);
 }
-
-struct Circle {
-    Vector2 center;
-    float radius;
-};
-
-using Hitbox = variant<Rectangle, Circle>;
 
 enum AttackType {deathBeam, kamehameha, spiritBall};
 
@@ -74,12 +71,13 @@ class EnemyAttack{
     EnemyAttack() {  // empty constructor needed for array 
         isActive = false;
     }
-    void initialize(enemyAttackConfig c) {
+    void initialize(enemyAttackConfig c, Vector2 pos) {
         config = c;
-        position = {GetScreenWidth() + 25, GetRandomValue(1, GetScreenHeight() - 20)};
+        position = pos;
+    }
+    void activate() {
         isActive = true;
-
-    }    
+    }
     void update() {
         float dt = GetFrameTime();
         position.x -= config.speed * dt;  //change this later as well
@@ -96,11 +94,16 @@ class EnemyAttack{
     bool getIsActive() {
         return isActive;
     }
-    Hitbox GetHitbox() {
-        if (config.attackType == spiritBall) {
-            return Circle{position, config.radius};
-        }
+    AttackType getAttackType() {
+        return config.attackType;
+    }
+    Rectangle getRectangularHitbox() {
+        assert(config.attackType != spiritBall);
         return Rectangle{position.x, position.y, config.width, config.height};
+    }
+    Circle getCircularHitbox() {
+        assert(config.attackType == spiritBall);
+        return Circle{position, config.radius};
     }
 };
 
@@ -110,16 +113,44 @@ class EnemyAttackManager {
         enemyAttackConfig kamehamehaWave = {kamehameha, 1500, 150, 25, -1, 20 };
         enemyAttackConfig spiritB = {spiritBall, 1000, -1, -1, 25, 15 };
         enemyAttackConfig configs[3] = {dBeam, kamehamehaWave, spiritB};
-
         EnemyAttack enemyPool[30];
 
     public:
+        bool checkCollisionOfAttacks(EnemyAttack& attack1, EnemyAttack& attack2) {
+            if(attack1.getAttackType() == spiritBall) {
+                Circle circle1 = attack1.getCircularHitbox();
+                if (attack2.getAttackType() == spiritBall) {
+                    Circle circle2 = attack2.getCircularHitbox();
+                    return CheckCollisionCircles(circle1.centre, circle1.radius , circle2.centre, circle2.radius);
+                }
+            return CheckCollisionCircleRec(circle1.centre, circle1.radius, attack2.getRectangularHitbox());    
+            } 
+            else if (attack2.getAttackType() == spiritBall) {
+                    Circle circle2 = attack2.getCircularHitbox();
+                    return CheckCollisionCircleRec(circle2.centre, circle2.radius, attack1.getRectangularHitbox());
+                }
+            return CheckCollisionRecs(attack1.getRectangularHitbox(), attack2.getRectangularHitbox());
+        }
+
         void spawn(AttackType attackType, int numOfAttacks) {
             int count = 0;
+            Vector2 position;
+            bool isUnique = true;
             for(int i = 0; i < 30 && count < numOfAttacks; ++i) {
                 if (!enemyPool[i].getIsActive()) {
-                    enemyPool[i].initialize(configs[attackType]);
-                    ++count;
+                    position = {GetScreenWidth() + 25, GetRandomValue(1, GetScreenHeight() - 20)};
+                    enemyPool[i].initialize(configs[attackType], position);
+
+                    for (int j = 0; j < 30; ++j) {
+                        if (enemyPool[j].getIsActive() && checkCollisionOfAttacks(enemyPool[i], enemyPool[j])) {
+                            isUnique = false;
+                            break;
+                        }
+                    }
+                    if (isUnique) {
+                        enemyPool[i].activate();
+                        ++count;
+                    }
                 }
             }
         }
@@ -198,6 +229,7 @@ class EnemyManager
             attackManager.draw();
         }       
 };
+
 
 int main() {
     InitWindow(0, 0, "Dragon Ball: SEECS");
