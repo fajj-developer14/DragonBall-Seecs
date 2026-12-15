@@ -38,6 +38,37 @@ struct enemyConfig {
     bool isActive;
 };
 
+class PlayerAttack 
+{
+    private:
+        Vector2 position;
+        int radius;
+        float speed;
+        int damage;
+        bool isActive = false;
+    public:
+        void initialize(Vector2 pos, int r, float speedVal, int damageVal) {
+            position = pos;
+            radius = r;
+            speed = speedVal;
+            damage = damageVal;
+            isActive = true;
+        }
+        bool getIsActive() {
+            return isActive;
+        }
+        void update() {
+            position.x += speed * GetFrameTime();
+            if (position.x > GetScreenWidth() + 50) isActive = false;
+        }
+        void draw() {
+            DrawCircleV(position, radius, ORANGE);
+        }
+        Circle getCircularHitbox() {
+            return Circle{position, radius};
+        }
+};
+
 
 class Player {
   private:
@@ -45,22 +76,54 @@ class Player {
     int radiusX = 15;
     int radiusY = 35;
     int speed = 400;     //400 px per second
+    float coolDown = 1.5;
+    float timer = 0;
+    int attackDamage = 30;
+    float attackSpeed = 500;
+    int attackRadius = 20;
+    PlayerAttack attackPool[10];
+
 
   public:
     Player() {
         position = {radiusX+10, static_cast<float>(GetScreenHeight()/2)};   //to place the player in the middle
     }
+    void attack() {
+        for (int i = 0; i < 10; ++i) {
+            if (!attackPool[i].getIsActive()) {
+                attackPool[i].initialize({position.x+radiusX+10, position.y}, attackRadius, attackSpeed, attackDamage);
+                break;
+            }
+        }
+    }
     void update() {
         float dt = GetFrameTime();   //get the time duration from the last frame in seconds
+        timer += dt;
         if (IsKeyDown(KEY_W) && (position.y - speed*dt - radiusY - 1) > 0)  position.y -= speed * dt;
         if (IsKeyDown(KEY_S) && (position.y + speed*dt + radiusY + 1) < GetScreenHeight()) position.y += speed * dt;
         // if (IsKeyDown(KEY_A) && (position.x - speed*dt - radiusX - 1) > 0) position.x -= speed * dt;
         // if (IsKeyDown(KEY_D) && (position.x + speed*dt + radiusX + 1) < GetScreenWidth()) position.x += speed * dt;
+        while (IsKeyDown(KEY_ENTER) && timer > coolDown)
+        {
+            attack();
+            timer -= coolDown;
+        }
+        for (int i =0; i < 10; ++i) {
+            if (attackPool[i].getIsActive()) {
+                attackPool[i].update();
+            }
+        }
     }
     void draw() {
         DrawEllipseV(position, radiusX, radiusY, RED);
+        for (int i =0; i < 10; ++i) {
+            if (attackPool[i].getIsActive()) {
+                attackPool[i].draw();
+            }
+        }
     }
 };
+
 
 class EnemyAttack{
   private:
@@ -74,6 +137,7 @@ class EnemyAttack{
     void initialize(enemyAttackConfig c, Vector2 pos) {
         config = c;
         position = pos;
+        isActive = false;
     }
     void activate() {
         isActive = true;
@@ -135,8 +199,8 @@ class EnemyAttackManager {
         void spawn(AttackType attackType, int numOfAttacks) {
             int count = 0;
             Vector2 position;
-            bool isUnique = true;
             for(int i = 0; i < 30 && count < numOfAttacks; ++i) {
+                bool isUnique = true;
                 if (!enemyPool[i].getIsActive()) {
                     position = {GetScreenWidth() + 25, GetRandomValue(1, GetScreenHeight() - 20)};
                     enemyPool[i].initialize(configs[attackType], position);
