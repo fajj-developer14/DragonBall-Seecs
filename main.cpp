@@ -57,6 +57,9 @@ class PlayerAttack
         bool getIsActive() {
             return isActive;
         }
+        void deActivate() {
+            isActive = false;
+        }
         void update() {
             position.x += speed * GetFrameTime();
             if (position.x > GetScreenWidth() + 50) isActive = false;
@@ -73,25 +76,26 @@ class PlayerAttack
 class Player {
   private:
     Vector2 position;
-    int radiusX = 15;
-    int radiusY = 35;
+    int width = 30;
+    int height = 70;
     int speed = 400;     //400 px per second
+    int health = 500;
     float coolDown = 1.5;
     float timer = 0;
     int attackDamage = 30;
     float attackSpeed = 500;
     int attackRadius = 20;
     PlayerAttack attackPool[10];
+    
+    public:
 
-
-  public:
     Player() {
-        position = {radiusX+10, static_cast<float>(GetScreenHeight()/2)};   //to place the player in the middle
+        position = {width-20, static_cast<float>(GetScreenHeight()/2)};   //to place the player in the middle
     }
     void attack() {
         for (int i = 0; i < 10; ++i) {
             if (!attackPool[i].getIsActive()) {
-                attackPool[i].initialize({position.x+radiusX+10, position.y}, attackRadius, attackSpeed, attackDamage);
+                attackPool[i].initialize({position.x+width+10, position.y+height/2}, attackRadius, attackSpeed, attackDamage);
                 break;
             }
         }
@@ -99,12 +103,11 @@ class Player {
     void update() {
         float dt = GetFrameTime();   //get the time duration from the last frame in seconds
         timer += dt;
-        if (IsKeyDown(KEY_W) && (position.y - speed*dt - radiusY - 1) > 0)  position.y -= speed * dt;
-        if (IsKeyDown(KEY_S) && (position.y + speed*dt + radiusY + 1) < GetScreenHeight()) position.y += speed * dt;
+        if (IsKeyDown(KEY_W) && (position.y - speed*dt - height - 1) > 0)  position.y -= speed * dt;
+        if (IsKeyDown(KEY_S) && (position.y + speed*dt + height + 1) < GetScreenHeight()) position.y += speed * dt;
         // if (IsKeyDown(KEY_A) && (position.x - speed*dt - radiusX - 1) > 0) position.x -= speed * dt;
         // if (IsKeyDown(KEY_D) && (position.x + speed*dt + radiusX + 1) < GetScreenWidth()) position.x += speed * dt;
-        while (IsKeyDown(KEY_ENTER) && timer > coolDown)
-        {
+        while (IsKeyDown(KEY_ENTER) && timer > coolDown) {
             attack();
             timer -= coolDown;
         }
@@ -115,12 +118,27 @@ class Player {
         }
     }
     void draw() {
-        DrawEllipseV(position, radiusX, radiusY, RED);
+        DrawRectangleV(position, {width, height}, RED);
         for (int i =0; i < 10; ++i) {
             if (attackPool[i].getIsActive()) {
                 attackPool[i].draw();
             }
         }
+    }
+    Rectangle getRectangularHitbox() {
+        return Rectangle{position.x, position.y, width, height};
+    }
+    void takeDamage(int damage) {
+        health -= damage;
+    }
+    int getAttackDamage() {
+        return attackDamage;
+    }
+    bool isDead() {
+        return health <= 0;
+    }
+    PlayerAttack* getAttackPool() {
+        return attackPool;
     }
 };
 
@@ -142,10 +160,13 @@ class EnemyAttack{
     void activate() {
         isActive = true;
     }
+    void deActivate() {
+        isActive = false;
+    }
     void update() {
         float dt = GetFrameTime();
         position.x -= config.speed * dt;  //change this later as well
-        if (position.x < -100) isActive = false;
+        if (position.x < -100) deActivate();
     }
     void draw() {
         if (config.attackType == spiritBall) {
@@ -157,6 +178,9 @@ class EnemyAttack{
     }
     bool getIsActive() {
         return isActive;
+    }
+    int getDamage() {
+        return config.damage;
     }
     AttackType getAttackType() {
         return config.attackType;
@@ -177,9 +201,9 @@ class EnemyAttackManager {
         enemyAttackConfig kamehamehaWave = {kamehameha, 1500, 150, 25, -1, 20 };
         enemyAttackConfig spiritB = {spiritBall, 1000, -1, -1, 25, 15 };
         enemyAttackConfig configs[3] = {dBeam, kamehamehaWave, spiritB};
-        EnemyAttack enemyPool[30];
-
-    public:
+        EnemyAttack attackPool[30];
+        
+        public:
         bool checkCollisionOfAttacks(EnemyAttack& attack1, EnemyAttack& attack2) {
             if(attack1.getAttackType() == spiritBall) {
                 Circle circle1 = attack1.getCircularHitbox();
@@ -201,18 +225,18 @@ class EnemyAttackManager {
             Vector2 position;
             for(int i = 0; i < 30 && count < numOfAttacks; ++i) {
                 bool isUnique = true;
-                if (!enemyPool[i].getIsActive()) {
+                if (!attackPool[i].getIsActive()) {
                     position = {GetScreenWidth() + 25, GetRandomValue(1, GetScreenHeight() - 20)};
-                    enemyPool[i].initialize(configs[attackType], position);
+                    attackPool[i].initialize(configs[attackType], position);
 
                     for (int j = 0; j < 30; ++j) {
-                        if (enemyPool[j].getIsActive() && checkCollisionOfAttacks(enemyPool[i], enemyPool[j])) {
+                        if (attackPool[j].getIsActive() && checkCollisionOfAttacks(attackPool[i], attackPool[j])) {
                             isUnique = false;
                             break;
                         }
                     }
                     if (isUnique) {
-                        enemyPool[i].activate();
+                        attackPool[i].activate();
                         ++count;
                     }
                 }
@@ -220,18 +244,22 @@ class EnemyAttackManager {
         }
         void update() {
             for(int i = 0; i < 30; ++i) {
-                if (enemyPool[i].getIsActive()) {
-                    enemyPool[i].update();
+                if (attackPool[i].getIsActive()) {
+                    attackPool[i].update();
                 }
             }
         }
         void draw() {
             for(int i = 0; i < 30; ++i) {
-                if (enemyPool[i].getIsActive()) {
-                    enemyPool[i].draw();
+                if (attackPool[i].getIsActive()) {
+                    attackPool[i].draw();
                 }
             }
         }
+        EnemyAttack* getAttackPool() {
+            return attackPool;
+        }
+
 };
 
 class Enemy 
@@ -263,6 +291,15 @@ class Enemy
             Vector2 pos = {config.position.x - config.width / 2.0f, config.position.y - config.height / 2.0f};
             DrawRectangleV(pos, size, GREEN);
         }
+        Rectangle getRectangularHitbox() {
+            return Rectangle{config.position.x, config.position.y, config.width, config.height};
+        }
+        void takeDamage(int damage) {
+            config.health -= damage;
+            if (config.health <=0 ) {
+                isActive = false;
+            }
+        }
 };
 
 class EnemyManager
@@ -273,8 +310,8 @@ class EnemyManager
         enemyConfig buuConfig = {spiritBall, {GetScreenWidth()-70, GetScreenHeight() * 0.80f}, 40, 100, 150, 4, 1.3};
         EnemyAttackManager& attackManager;
         Enemy enemies[3] = {Enemy(friezaConfig), Enemy(cellConfig), Enemy(buuConfig)};
-
-    public:
+        
+        public:
         EnemyManager(EnemyAttackManager& e) : attackManager(e) {}
         void update() {
             for (int i = 0; i < 3; ++i) {
@@ -291,9 +328,85 @@ class EnemyManager
                 }
             }
             attackManager.draw();
-        }       
+        }
+        Enemy* getEnemies() {
+            return enemies;
+        }
 };
 
+class CollisionManager {
+    private:
+        Player& player;
+        Enemy* enemies;
+        EnemyAttack* enemyAttackPool;
+        PlayerAttack* playerAttackPool;
+    public:
+        CollisionManager(Player& p, EnemyManager& enemyM, EnemyAttackManager& enemyAttackM) : player(p) {
+            enemyAttackPool = enemyAttackM.getAttackPool();
+            playerAttackPool = player.getAttackPool();
+            enemies = enemyM.getEnemies();
+        }
+        void playerCollision() {
+            for (int i = 0; i < 30; ++i) {
+                bool isColliding = false;
+                if (enemyAttackPool[i].getIsActive()) {
+                    if (enemyAttackPool[i].getAttackType() == spiritBall) {
+                        Circle hitbox = enemyAttackPool[i].getCircularHitbox();
+                        isColliding = CheckCollisionCircleRec(hitbox.centre, hitbox.radius, player.getRectangularHitbox());
+                    }
+                    else {
+                        isColliding = CheckCollisionRecs(player.getRectangularHitbox(), enemyAttackPool[i].getRectangularHitbox());
+                    }
+                }
+                if (isColliding) {
+                    player.takeDamage(enemyAttackPool[i].getDamage());
+                    enemyAttackPool[i].deActivate();
+                    break;
+                }
+            }
+        }
+    void enemyCollision() {
+        for (int i = 0; i < 10; ++i) {
+            if (playerAttackPool[i].getIsActive()) {
+                for (int j = 0; j < 3; ++j) {
+                    if(enemies[j].getIsActive()) {
+                        Circle attackHitbox = playerAttackPool[i].getCircularHitbox();
+                        if (CheckCollisionCircleRec(attackHitbox.centre, attackHitbox.radius, enemies[j].getRectangularHitbox())) {
+                            enemies[j].takeDamage(player.getAttackDamage());
+                            playerAttackPool[i].deActivate();
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    void attackCollision() {
+         for (int i = 0; i < 10; ++i) {
+            if (playerAttackPool[i].getIsActive()) {
+                for (int j = 0; j < 30; ++j) {
+                    bool isColliding = false;
+                    Circle pHitbox = playerAttackPool[i].getCircularHitbox();
+
+                    if (enemyAttackPool[j].getIsActive()) {
+                        if (enemyAttackPool[j].getAttackType() == spiritBall) {
+                        Circle eHitbox = enemyAttackPool[j].getCircularHitbox();
+                        isColliding = CheckCollisionCircles(eHitbox.centre, eHitbox.radius, pHitbox.centre, pHitbox.radius);
+                        }
+                        else {
+                            isColliding = CheckCollisionCircleRec(pHitbox.centre, pHitbox.radius, enemyAttackPool[j].getRectangularHitbox());
+                        }
+                        if (isColliding) {
+                            playerAttackPool[i].deActivate();
+                            enemyAttackPool[j].deActivate();
+                            break;
+                        }
+                    }
+                }
+            }
+         }
+    }
+};
 
 int main() {
     InitWindow(0, 0, "Dragon Ball: SEECS");
@@ -304,13 +417,16 @@ int main() {
     Player player;
     EnemyAttackManager attackManager;
     EnemyManager enemies(attackManager);
+    CollisionManager collision(player, enemies, attackManager);
     
-    while(!WindowShouldClose()) {
+    while(!WindowShouldClose() && !player.isDead()) {
         BeginDrawing();
         ClearBackground(RAYWHITE);
          
         enemies.update();
         player.update();
+        collision.playerCollision();
+        collision.enemyCollision();
         DrawText("Dragon Ball SEECS", GetScreenWidth()/2 - 100, 0, 20, DARKBLUE);
         player.draw();
         enemies.draw();
