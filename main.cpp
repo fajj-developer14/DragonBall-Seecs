@@ -1,5 +1,4 @@
 #include "raylib.h"
-#include <iostream>
 #include <ctime>
 #include <assert.h>
 
@@ -79,7 +78,8 @@ class Player {
     int width = 30;
     int height = 70;
     int speed = 400;     //400 px per second
-    int health = 500;
+    int maxHealth = 200;
+    int healthRemaining = maxHealth;
     float coolDown = 1.5;
     float timer = 0;
     int attackDamage = 30;
@@ -117,6 +117,21 @@ class Player {
             }
         }
     }
+    Rectangle getRectangularHitbox() {
+        return Rectangle{position.x, position.y, width, height};
+    }
+    void takeDamage(int damage) {
+        healthRemaining -= damage;
+    }
+    int getAttackDamage() {
+        return attackDamage;
+    }
+    bool isDead() {
+        return healthRemaining <= 0;
+    }
+    PlayerAttack* getAttackPool() {
+        return attackPool;
+    }
     void draw() {
         DrawRectangleV(position, {width, height}, RED);
         for (int i =0; i < 10; ++i) {
@@ -125,20 +140,13 @@ class Player {
             }
         }
     }
-    Rectangle getRectangularHitbox() {
-        return Rectangle{position.x, position.y, width, height};
-    }
-    void takeDamage(int damage) {
-        health -= damage;
-    }
-    int getAttackDamage() {
-        return attackDamage;
-    }
-    bool isDead() {
-        return health <= 0;
-    }
-    PlayerAttack* getAttackPool() {
-        return attackPool;
+    void drawHealthBar() {
+        float healthPercentage = (healthRemaining / static_cast<float>(maxHealth));
+        Rectangle barRectangle = { 20, 20, 100, 20};
+        Rectangle healthRec = {20, 20, healthPercentage*100, 20};
+        DrawRectangleRounded(barRectangle, 5, 5, GRAY);
+        DrawRectangleRounded(healthRec, 5, 5,GREEN);
+        DrawRectangleRoundedLines(barRectangle, 5, 5, WHITE);
     }
 };
 
@@ -268,12 +276,14 @@ class Enemy
         enemyConfig config;
         Vector2 position;
         float timer;
+        int healthRemaining;
         bool isActive;
     public:
         Enemy(enemyConfig c) : config(c) {
             timer = 0;
             isActive = true;
             position = {config.position.x - config.width / 2.0f, config.position.y - config.height / 2.0f}; //adjusting position to match top right corner
+            healthRemaining = config.health;
         }
         void Attack(EnemyAttackManager &attackManager) {
             attackManager.spawn(config.attackType, config.attackNum);
@@ -292,12 +302,19 @@ class Enemy
             Vector2 size = {config.width, config.height};
             DrawRectangleV(position, size, GREEN);
         }
+        void drawHealthBar() {
+            float healthPercentage = (healthRemaining / static_cast<float>(config.health));
+            Vector2 barPos = {position.x - config.width/2.0f, position.y + config.height + 10};
+            DrawRectangleV(barPos, {80, 13} ,GRAY);
+            DrawRectangleV(barPos,  {healthPercentage*80, 13} ,RED);
+            DrawRectangleLines(barPos.x, barPos.y, 80, 13, WHITE);
+    }
         Rectangle getRectangularHitbox() {
             return Rectangle{position.x, position.y, config.width, config.height};
         }
         void takeDamage(int damage) {
-            config.health -= damage;
-            if (config.health <=0 ) {
+            healthRemaining -= damage;
+            if (healthRemaining <=0 ) {
                 isActive = false;
             }
         }
@@ -326,6 +343,7 @@ class EnemyManager
             for (int i = 0; i < 3; ++i) {
                 if (enemies[i].getIsActive()) {
                     enemies[i].draw();
+                    enemies[i].drawHealthBar();
                 }
             }
             attackManager.draw();
@@ -427,6 +445,7 @@ int main() {
         collision.attackCollision();
         DrawText("Dragon Ball SEECS", GetScreenWidth()/2 - 100, 0, 20, DARKBLUE);
         player.draw();
+        player.drawHealthBar();
         enemies.draw();
         EndDrawing();
     }
