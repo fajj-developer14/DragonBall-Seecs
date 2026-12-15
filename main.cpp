@@ -29,7 +29,7 @@ struct enemyAttackConfig {
 
 struct enemyConfig {
     AttackType attackType;
-    Vector2 position;
+    Vector2 position;  //for rectangles, i am taking this to be the centre of the rectangle, but raylib uses top right
     int width;
     int height;
     int health;
@@ -83,7 +83,7 @@ class Player {
     float coolDown = 1.5;
     float timer = 0;
     int attackDamage = 30;
-    float attackSpeed = 500;
+    float attackSpeed = 600;
     int attackRadius = 20;
     PlayerAttack attackPool[10];
     
@@ -95,19 +95,19 @@ class Player {
     void attack() {
         for (int i = 0; i < 10; ++i) {
             if (!attackPool[i].getIsActive()) {
-                attackPool[i].initialize({position.x+width+10, position.y+height/2}, attackRadius, attackSpeed, attackDamage);
+                attackPool[i].initialize({position.x+width+10, position.y+height/2.0f}, attackRadius, attackSpeed, attackDamage);
                 break;
             }
         }
     }
     void update() {
         float dt = GetFrameTime();   //get the time duration from the last frame in seconds
-        timer += dt;
-        if (IsKeyDown(KEY_W) && (position.y - speed*dt - height - 1) > 0)  position.y -= speed * dt;
+        if (timer < coolDown) timer += dt;
+        if (IsKeyDown(KEY_W) && (position.y - speed*dt) > 0)  position.y -= speed * dt;
         if (IsKeyDown(KEY_S) && (position.y + speed*dt + height + 1) < GetScreenHeight()) position.y += speed * dt;
         // if (IsKeyDown(KEY_A) && (position.x - speed*dt - radiusX - 1) > 0) position.x -= speed * dt;
         // if (IsKeyDown(KEY_D) && (position.x + speed*dt + radiusX + 1) < GetScreenWidth()) position.x += speed * dt;
-        while (IsKeyDown(KEY_ENTER) && timer > coolDown) {
+        while (IsKeyDown(KEY_ENTER) && timer >= coolDown) {
             attack();
             timer -= coolDown;
         }
@@ -226,7 +226,7 @@ class EnemyAttackManager {
             for(int i = 0; i < 30 && count < numOfAttacks; ++i) {
                 bool isUnique = true;
                 if (!attackPool[i].getIsActive()) {
-                    position = {GetScreenWidth() + 25, GetRandomValue(1, GetScreenHeight() - 20)};
+                    position = {GetScreenWidth() + 25, GetRandomValue(30, GetScreenHeight() - 30)};
                     attackPool[i].initialize(configs[attackType], position);
 
                     for (int j = 0; j < 30; ++j) {
@@ -266,12 +266,14 @@ class Enemy
 {
     private:
         enemyConfig config;
+        Vector2 position;
         float timer;
         bool isActive;
     public:
         Enemy(enemyConfig c) : config(c) {
             timer = 0;
             isActive = true;
+            position = {config.position.x - config.width / 2.0f, config.position.y - config.height / 2.0f}; //adjusting position to match top right corner
         }
         void Attack(EnemyAttackManager &attackManager) {
             attackManager.spawn(config.attackType, config.attackNum);
@@ -288,11 +290,10 @@ class Enemy
         }
         void draw() {
             Vector2 size = {config.width, config.height};
-            Vector2 pos = {config.position.x - config.width / 2.0f, config.position.y - config.height / 2.0f};
-            DrawRectangleV(pos, size, GREEN);
+            DrawRectangleV(position, size, GREEN);
         }
         Rectangle getRectangularHitbox() {
-            return Rectangle{config.position.x, config.position.y, config.width, config.height};
+            return Rectangle{position.x, position.y, config.width, config.height};
         }
         void takeDamage(int damage) {
             config.health -= damage;
@@ -361,7 +362,6 @@ class CollisionManager {
                 if (isColliding) {
                     player.takeDamage(enemyAttackPool[i].getDamage());
                     enemyAttackPool[i].deActivate();
-                    break;
                 }
             }
         }
@@ -374,7 +374,6 @@ class CollisionManager {
                         if (CheckCollisionCircleRec(attackHitbox.centre, attackHitbox.radius, enemies[j].getRectangularHitbox())) {
                             enemies[j].takeDamage(player.getAttackDamage());
                             playerAttackPool[i].deActivate();
-                            break;
                         }
                     }
                 }
@@ -387,19 +386,17 @@ class CollisionManager {
                 for (int j = 0; j < 30; ++j) {
                     bool isColliding = false;
                     Circle pHitbox = playerAttackPool[i].getCircularHitbox();
-
                     if (enemyAttackPool[j].getIsActive()) {
                         if (enemyAttackPool[j].getAttackType() == spiritBall) {
-                        Circle eHitbox = enemyAttackPool[j].getCircularHitbox();
-                        isColliding = CheckCollisionCircles(eHitbox.centre, eHitbox.radius, pHitbox.centre, pHitbox.radius);
+                            Circle eHitbox = enemyAttackPool[j].getCircularHitbox();
+                            isColliding = CheckCollisionCircles(eHitbox.centre, eHitbox.radius, pHitbox.centre, pHitbox.radius);
                         }
                         else {
                             isColliding = CheckCollisionCircleRec(pHitbox.centre, pHitbox.radius, enemyAttackPool[j].getRectangularHitbox());
-                        }
+                        };
                         if (isColliding) {
                             playerAttackPool[i].deActivate();
                             enemyAttackPool[j].deActivate();
-                            break;
                         }
                     }
                 }
@@ -427,6 +424,7 @@ int main() {
         player.update();
         collision.playerCollision();
         collision.enemyCollision();
+        collision.attackCollision();
         DrawText("Dragon Ball SEECS", GetScreenWidth()/2 - 100, 0, 20, DARKBLUE);
         player.draw();
         enemies.draw();
