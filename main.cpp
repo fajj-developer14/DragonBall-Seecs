@@ -16,6 +16,7 @@ float GetRandomFloat(float min, float max) {
 }
 
 enum AttackType {deathBeam, kamehameha, spiritBall};
+enum GameState {Running, Defeated, Victory};
 
 struct enemyAttackConfig {
     AttackType attackType;
@@ -80,7 +81,7 @@ class Player {
     int speed = 400;     //400 px per second
     int maxHealth = 200;
     int healthRemaining = maxHealth;
-    float coolDown = 1.5;
+    float coolDown = 1.0;
     float timer = 0;
     int attackDamage = 30;
     float attackSpeed = 600;
@@ -147,6 +148,14 @@ class Player {
         DrawRectangleRounded(barRectangle, 5, 5, GRAY);
         DrawRectangleRounded(healthRec, 5, 5,GREEN);
         DrawRectangleRoundedLines(barRectangle, 5, 5, WHITE);
+    }
+    void reset() {
+        healthRemaining = maxHealth;
+        position = {width-20, static_cast<float>(GetScreenHeight()/2)};
+        for (int i = 0; i < 10; ++i) {
+            attackPool[i].deActivate();
+            timer = 0;
+        }
     }
 };
 
@@ -267,6 +276,11 @@ class EnemyAttackManager {
         EnemyAttack* getAttackPool() {
             return attackPool;
         }
+        void reset() {
+            for (int i = 0; i < 30; ++i) {
+                attackPool[i].deActivate();
+            }
+        }
 
 };
 
@@ -298,6 +312,7 @@ class Enemy
         bool getIsActive() {
             return isActive;
         }
+
         void draw() {
             Vector2 size = {config.width, config.height};
             DrawRectangleV(position, size, GREEN);
@@ -308,7 +323,7 @@ class Enemy
             DrawRectangleV(barPos, {80, 13} ,GRAY);
             DrawRectangleV(barPos,  {healthPercentage*80, 13} ,RED);
             DrawRectangleLines(barPos.x, barPos.y, 80, 13, WHITE);
-    }
+        }
         Rectangle getRectangularHitbox() {
             return Rectangle{position.x, position.y, config.width, config.height};
         }
@@ -317,6 +332,10 @@ class Enemy
             if (healthRemaining <=0 ) {
                 isActive = false;
             }
+        }
+        void reset() {
+            isActive = true;
+            healthRemaining = config.health;
         }
 };
 
@@ -350,6 +369,17 @@ class EnemyManager
         }
         Enemy* getEnemies() {
             return enemies;
+        }
+        bool areDead() {
+            for (int i =0; i < 3; ++i) {
+                if(enemies[i].getIsActive()) return false;
+            }
+            return true;
+        }
+        void reset() {
+            for (int i = 0; i < 3; ++i) {
+                enemies[i].reset();
+            }
         }
 };
 
@@ -419,36 +449,99 @@ class CollisionManager {
                     }
                 }
             }
-         }
+        }
     }
+};
+
+void drawGameOverScreen(int timeSurvived = 0, int enemiesDefeated = 0) {
+    DrawRectangle(0, 0,GetScreenWidth(), GetScreenHeight(), GRAY);
+    DrawRectangle(400, 300, (GetScreenWidth()-400) / 2, (GetScreenHeight()-300) / 2, ORANGE);
+}
+   
+class Game {
+    private:
+        int timeSurvived = 0;
+        int enemiesDefeated = 0;
+        GameState gameState;
+        Player player;
+        EnemyAttackManager attackManager;
+        EnemyManager enemies;
+        CollisionManager collision;
+        
+    public:
+        Game(): enemies(attackManager), collision(player, enemies, attackManager) {
+            gameState = Running;
+        }
+        void update() {
+            switch (gameState)
+            {
+            case Running:
+                enemies.update();
+                player.update();
+                collision.playerCollision();
+                collision.enemyCollision();
+                collision.attackCollision();
+                timeSurvived += GetFrameTime();
+
+                if(player.isDead()) {
+                    gameState = Defeated;
+                    for (int i = 0; i < 3; ++i) {
+                        if(!enemies.getEnemies()[i].getIsActive()) ++enemiesDefeated;
+                    }
+                }
+                else if (enemies.areDead()) gameState = Victory;
+                break;
+            case Defeated:
+                if (IsKeyDown(KEY_SPACE)) reset();
+            case Victory:
+                break;
+            default:
+                break;
+            }
+        }
+        void draw() {
+            BeginDrawing();
+            ClearBackground(RAYWHITE);
+                    
+            DrawText("Dragon Ball SEECS", GetScreenWidth()/2 - 100, 0, 20, DARKBLUE);
+            player.draw();
+            player.drawHealthBar();
+            enemies.draw();
+            switch (gameState)
+            {
+            case Defeated:
+                drawGameOverScreen(timeSurvived, enemiesDefeated);
+                break;
+            case Victory:
+                break;
+            default:
+                break;
+            }
+            EndDrawing();
+        }
+        void run() {
+            while(!WindowShouldClose()) {
+                update();
+                draw();
+            }
+        }
+        void reset() {
+            enemiesDefeated = 0;
+            timeSurvived = 0;
+            enemies.reset();
+            player.reset();
+            attackManager.reset();
+            gameState = Running;
+        }
 };
 
 int main() {
     InitWindow(0, 0, "Dragon Ball: SEECS");
     SetTargetFPS(60);
-
+    Game game;
     SetRandomSeed(time(0)); // seed is fixed for development. will change it later
-
-    Player player;
-    EnemyAttackManager attackManager;
-    EnemyManager enemies(attackManager);
-    CollisionManager collision(player, enemies, attackManager);
+    game.run();
     
-    while(!WindowShouldClose() && !player.isDead()) {
-        BeginDrawing();
-        ClearBackground(RAYWHITE);
-         
-        enemies.update();
-        player.update();
-        collision.playerCollision();
-        collision.enemyCollision();
-        collision.attackCollision();
-        DrawText("Dragon Ball SEECS", GetScreenWidth()/2 - 100, 0, 20, DARKBLUE);
-        player.draw();
-        player.drawHealthBar();
-        enemies.draw();
-        EndDrawing();
-    }
     CloseWindow();
     return 0;
 }
