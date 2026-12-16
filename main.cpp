@@ -1,4 +1,5 @@
 #include "raylib.h"
+#include "graphics.h"
 #include <ctime>
 #include <assert.h>
 
@@ -16,7 +17,16 @@ float GetRandomFloat(float min, float max) {
 }
 
 enum AttackType {deathBeam, kamehameha, spiritBall};
-enum GameState {Running, Defeated, Victory};
+enum GameState {MainMenu, Running, Defeated, Victory};
+
+// GUI only: which character's sprites belong to an enemy / attack type
+Gfx::Character characterOf(AttackType type) {
+    switch (type) {
+        case deathBeam:  return Gfx::Frieza;
+        case kamehameha: return Gfx::Cell;
+        default:         return Gfx::Buu;
+    }
+}
 
 struct enemyAttackConfig {
     AttackType attackType;
@@ -65,7 +75,7 @@ class PlayerAttack
             if (position.x > GetScreenWidth() + 50) isActive = false;
         }
         void draw() {
-            DrawCircleV(position, radius, ORANGE);
+            Gfx::drawPlayerShot(this, position, radius);
         }
         Circle getCircularHitbox() {
             return Circle{position, radius};
@@ -78,13 +88,13 @@ class Player {
     Vector2 position;
     int width = 30;
     int height = 70;
-    int speed = 400;     //400 px per second
+    int speed = 520;     //px per second: quick enough to slip between attacks
     int maxHealth = 200;
     int healthRemaining = maxHealth;
-    float coolDown = 1.0;
+    float coolDown = 0.6;    //seconds between shots: ~20 dps, so the three enemies (720 HP) take 35s+ of clean hits
     float timer = 0;
-    int attackDamage = 30;
-    float attackSpeed = 600;
+    int attackDamage = 12;
+    float attackSpeed = 1100;
     int attackRadius = 20;
     PlayerAttack attackPool[10];
     
@@ -134,7 +144,7 @@ class Player {
         return attackPool;
     }
     void draw() {
-        DrawRectangleV(position, {width, height}, RED);
+        Gfx::drawCharacter(Gfx::Goku, getRectangularHitbox(), healthRemaining);
         for (int i =0; i < 10; ++i) {
             if (attackPool[i].getIsActive()) {
                 attackPool[i].draw();
@@ -142,12 +152,7 @@ class Player {
         }
     }
     void drawHealthBar() {
-        float healthPercentage = (healthRemaining / static_cast<float>(maxHealth));
-        Rectangle barRectangle = { 20, 20, 100, 20};
-        Rectangle healthRec = {20, 20, healthPercentage*100, 20};
-        DrawRectangleRounded(barRectangle, 5, 5, GRAY);
-        DrawRectangleRounded(healthRec, 5, 5,GREEN);
-        DrawRectangleRoundedLines(barRectangle, 5, 5, WHITE);
+        Gfx::drawPlayerHealthBar(healthRemaining, maxHealth);
     }
     void reset() {
         healthRemaining = maxHealth;
@@ -187,10 +192,10 @@ class EnemyAttack{
     }
     void draw() {
         if (config.attackType == spiritBall) {
-            DrawCircleV(position, config.radius, RED);
+            Gfx::drawEnemyBall(this, characterOf(config.attackType), position, config.radius);
         }
         else {
-            DrawRectangle(position.x, position.y, config.width, config.height, BLUE);
+            Gfx::drawEnemyBeam(this, characterOf(config.attackType), {position.x, position.y, (float)config.width, (float)config.height});
         }
     }
     bool getIsActive() {
@@ -214,13 +219,18 @@ class EnemyAttack{
 
 class EnemyAttackManager {
     private:
-        enemyAttackConfig dBeam = {deathBeam, 2000, 200, 25, -1, 30};
-        enemyAttackConfig kamehamehaWave = {kamehameha, 1500, 150, 25, -1, 20 };
-        enemyAttackConfig spiritB = {spiritBall, 1000, -1, -1, 25, 15 };
+        // {type, speed (px/s), width, height, radius, damage}
+        enemyAttackConfig dBeam = {deathBeam, 1400, 160, 16, -1, 22};               
+        enemyAttackConfig kamehamehaWave = {kamehameha, 850, 220, 36, -1, 18 };     
+        enemyAttackConfig spiritB = {spiritBall, 520, -1, -1, 22, 10 };             
         enemyAttackConfig configs[3] = {dBeam, kamehamehaWave, spiritB};
         EnemyAttack attackPool[30];
+        float speedMultiplier = 1;   // set by Game::levelChange, applies to attacks spawned from now on
         
         public:
+        void setSpeedMultiplier(float m) {
+            speedMultiplier = m;
+        }
         bool checkCollisionOfAttacks(EnemyAttack& attack1, EnemyAttack& attack2) {
             if(attack1.getAttackType() == spiritBall) {
                 Circle circle1 = attack1.getCircularHitbox();
@@ -244,7 +254,9 @@ class EnemyAttackManager {
                 bool isUnique = true;
                 if (!attackPool[i].getIsActive()) {
                     position = {GetScreenWidth() + 25, GetRandomValue(30, GetScreenHeight() - 30)};
-                    attackPool[i].initialize(configs[attackType], position);
+                    enemyAttackConfig config = configs[attackType];
+                    config.speed *= speedMultiplier;
+                    attackPool[i].initialize(config, position);
 
                     for (int j = 0; j < 30; ++j) {
                         if (attackPool[j].getIsActive() && checkCollisionOfAttacks(attackPool[i], attackPool[j])) {
@@ -290,23 +302,53 @@ class Enemy
         enemyConfig config;
         Vector2 position;
         float timer;
+        float cooldownMultiplier = 1;   // set by Game::levelChange, < 1 means attacking more often
         int healthRemaining;
         bool isActive;
+        float baseY;
+        float moveTime;
+        float slowAmp, slowFreq, fastAmp, fastFreq, phase;
+
+        void randomizeMovement() {
+            float screenH = GetScreenHeight();
+            slowAmp = GetRandomFloat(0.05f, 0.08f) * screenH;
+            slowFreq = GetRandomFloat(0.25f, 0.45f);   // full swings per second
+            fastAmp = GetRandomFloat(0.012f, 0.03f) * screenH;
+            fastFreq = GetRandomFloat(0.9f, 1.6f);
+            phase = GetRandomFloat(0, 2 * PI);
+        }
+        void move() {
+            moveTime += GetFrameTime();
+            float y = baseY + slowAmp * sinf(2 * PI * slowFreq * moveTime + phase)
+                            + fastAmp * sinf(2 * PI * fastFreq * moveTime + phase * 1.7f);
+            float minY = 10, maxY = GetScreenHeight() - config.height - 10;
+            position.y = y < minY ? minY : (y > maxY ? maxY : y);
+        }
     public:
         Enemy(enemyConfig c) : config(c) {
             timer = 0;
             isActive = true;
             position = {config.position.x - config.width / 2.0f, config.position.y - config.height / 2.0f}; //adjusting position to match top right corner
             healthRemaining = config.health;
+            baseY = position.y;
+            moveTime = 0;
+            randomizeMovement();
         }
         void Attack(EnemyAttackManager &attackManager) {
             attackManager.spawn(config.attackType, config.attackNum);
         }
+
+        void setCooldownMultiplier(float m) {
+            cooldownMultiplier = m;
+        }
+
         void update(EnemyAttackManager &attackManager) {
+            move();
+            float cooldown = config.cooldown * cooldownMultiplier;
             timer += GetFrameTime();
-            while (timer > config.cooldown) {
+            while (timer > cooldown) {
                 Attack(attackManager);
-                timer -= config.cooldown;
+                timer -= cooldown;
             }
         }
         bool getIsActive() {
@@ -314,15 +356,10 @@ class Enemy
         }
 
         void draw() {
-            Vector2 size = {config.width, config.height};
-            DrawRectangleV(position, size, GREEN);
+            Gfx::drawCharacter(characterOf(config.attackType), getRectangularHitbox(), healthRemaining);
         }
         void drawHealthBar() {
-            float healthPercentage = (healthRemaining / static_cast<float>(config.health));
-            Vector2 barPos = {position.x - config.width/2.0f, position.y + config.height + 10};
-            DrawRectangleV(barPos, {80, 13} ,GRAY);
-            DrawRectangleV(barPos,  {healthPercentage*80, 13} ,RED);
-            DrawRectangleLines(barPos.x, barPos.y, 80, 13, WHITE);
+            Gfx::drawEnemyHealthBar(characterOf(config.attackType), getRectangularHitbox(), healthRemaining, config.health);
         }
         Rectangle getRectangularHitbox() {
             return Rectangle{position.x, position.y, config.width, config.height};
@@ -335,21 +372,35 @@ class Enemy
         }
         void reset() {
             isActive = true;
+            timer = 0;
             healthRemaining = config.health;
+            position.y = baseY;
+            moveTime = 0;
+            randomizeMovement();
         }
 };
 
 class EnemyManager
 {
     private:
-        enemyConfig friezaConfig = {deathBeam, {GetScreenWidth()-70, GetScreenHeight() * 0.20f}, 40, 100, 200, 2, 4.0};
-        enemyConfig cellConfig = {kamehameha, {GetScreenWidth()-70, GetScreenHeight() * 0.50f}, 40, 100, 100, 1, 0.5};
-        enemyConfig buuConfig = {spiritBall, {GetScreenWidth()-70, GetScreenHeight() * 0.80f}, 40, 100, 150, 4, 1.3};
+        // {attack, position, width, height, health, attacks per cycle, cooldown (s)}
+        // The first attack comes one cooldown in, so Frieza, Cell and Buu join the fight in that order.
+        enemyConfig friezaConfig = {deathBeam, {GetScreenWidth()-70, GetScreenHeight() * 0.20f}, 40, 100, 240, 1, 1.1};  // one beam, often
+        enemyConfig cellConfig = {kamehameha, {GetScreenWidth()-70, GetScreenHeight() * 0.50f}, 40, 100, 180, 2, 2.4};   // steady pairs
+        enemyConfig buuConfig = {spiritBall, {GetScreenWidth()-70, GetScreenHeight() * 0.80f}, 40, 100, 300, 4, 3.4};    // big bursts, long pauses
         EnemyAttackManager& attackManager;
         Enemy enemies[3] = {Enemy(friezaConfig), Enemy(cellConfig), Enemy(buuConfig)};
         
         public:
         EnemyManager(EnemyAttackManager& e) : attackManager(e) {}
+
+        void setDifficulty(float cooldownMultiplier, float attackSpeedMultiplier) {
+            for (int i = 0; i < 3; ++i) {
+                enemies[i].setCooldownMultiplier(cooldownMultiplier);
+            }
+            attackManager.setSpeedMultiplier(attackSpeedMultiplier);
+        }
+
         void update() {
             for (int i = 0; i < 3; ++i) {
                 if (enemies[i].getIsActive()) {
@@ -453,29 +504,54 @@ class CollisionManager {
     }
 };
 
-void drawGameOverScreen(int timeSurvived = 0, int enemiesDefeated = 0) {
-    DrawRectangle(0, 0,GetScreenWidth(), GetScreenHeight(), GRAY);
-    DrawRectangle(400, 300, (GetScreenWidth()-400) / 2, (GetScreenHeight()-300) / 2, ORANGE);
+void drawGameOverScreen(float timeSurvived = 0, int enemiesDefeated = 0) {
+    Gfx::drawGameOverScreen(timeSurvived, enemiesDefeated);
 }
    
 class Game {
     private:
-        int timeSurvived = 0;
+        float timeSurvived = 0;
         int enemiesDefeated = 0;
         GameState gameState;
         Player player;
         EnemyAttackManager attackManager;
         EnemyManager enemies;
         CollisionManager collision;
+
+
+        const float levelDuration = 15;
+        const int maxLevel = 5;
+        const float cooldownStep = 0.9;
+        const float attackSpeedStep = 0.06;
+        int level = 0;
+
+        void levelChange(int newLevel) {
+            level = newLevel;
+            enemies.setDifficulty(powf(cooldownStep, level), 1 + attackSpeedStep * level);
+        }
+
+        void updateLevel() {
+            int newLevel = static_cast<int>(timeSurvived / levelDuration);
+            if (newLevel > maxLevel) newLevel = maxLevel;
+            if (newLevel != level) levelChange(newLevel);
+        }
         
     public:
         Game(): enemies(attackManager), collision(player, enemies, attackManager) {
-            gameState = Running;
+            gameState = MainMenu;
         }
         void update() {
             switch (gameState)
             {
+            case MainMenu:
+                if (IsKeyPressed(KEY_ENTER) ||
+                    (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(GetMousePosition(), Gfx::playButtonRect()))) {
+                    SetMouseCursor(MOUSE_CURSOR_DEFAULT);
+                    reset();
+                }
+                break;
             case Running:
+                updateLevel();
                 enemies.update();
                 player.update();
                 collision.playerCollision();
@@ -483,17 +559,17 @@ class Game {
                 collision.attackCollision();
                 timeSurvived += GetFrameTime();
 
-                if(player.isDead()) {
-                    gameState = Defeated;
+                if(player.isDead() || enemies.areDead()) {
+                    gameState = player.isDead() ? Defeated : Victory;
                     for (int i = 0; i < 3; ++i) {
                         if(!enemies.getEnemies()[i].getIsActive()) ++enemiesDefeated;
                     }
                 }
-                else if (enemies.areDead()) gameState = Victory;
                 break;
             case Defeated:
-                if (IsKeyDown(KEY_SPACE)) reset();
             case Victory:
+                if (IsKeyPressed(KEY_SPACE)) reset();
+                else if (IsKeyPressed(KEY_LEFT_SHIFT) || IsKeyPressed(KEY_RIGHT_SHIFT)) gameState = MainMenu;
                 break;
             default:
                 break;
@@ -501,18 +577,32 @@ class Game {
         }
         void draw() {
             BeginDrawing();
-            ClearBackground(RAYWHITE);
-                    
-            DrawText("Dragon Ball SEECS", GetScreenWidth()/2 - 100, 0, 20, DARKBLUE);
-            player.draw();
-            player.drawHealthBar();
-            enemies.draw();
+            ClearBackground(BLACK);
+
+            if (gameState == MainMenu) {
+                Gfx::drawMainMenu();
+                EndDrawing();
+                return;
+            }
             switch (gameState)
             {
+            case Running:
+                Gfx::beginFrame();
+                Gfx::drawArenaBackground();
+                BeginMode2D(Gfx::camera());
+                player.draw();
+                enemies.draw();
+                Gfx::drawEffects();
+                EndMode2D();
+                Gfx::endFrame();
+                player.drawHealthBar();
+                Gfx::drawHud(timeSurvived, level, maxLevel);
+                break;
             case Defeated:
                 drawGameOverScreen(timeSurvived, enemiesDefeated);
                 break;
             case Victory:
+                Gfx::drawVictoryScreen(timeSurvived, enemiesDefeated);
                 break;
             default:
                 break;
@@ -528,9 +618,11 @@ class Game {
         void reset() {
             enemiesDefeated = 0;
             timeSurvived = 0;
+            levelChange(0);
             enemies.reset();
             player.reset();
             attackManager.reset();
+            Gfx::resetEffects();
             gameState = Running;
         }
 };
@@ -538,10 +630,12 @@ class Game {
 int main() {
     InitWindow(0, 0, "Dragon Ball: SEECS");
     SetTargetFPS(60);
+    Gfx::load();
     Game game;
     SetRandomSeed(time(0)); // seed is fixed for development. will change it later
     game.run();
-    
+
+    Gfx::unload();
     CloseWindow();
     return 0;
 }
