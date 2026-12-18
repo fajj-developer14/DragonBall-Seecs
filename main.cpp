@@ -189,7 +189,7 @@ class EnemyAttack{
     void update() {
         float dt = GetFrameTime();
         position.x -= config.speed * dt;  //change this later as well
-        if (position.x < -100) deActivate();
+        if (position.x < -200) deActivate();
     }
     void draw() {
         if (config.attackType == spiritBall) {
