@@ -226,7 +226,7 @@ class EnemyAttackManager {
         enemyAttackConfig spiritB = {spiritBall, 520, -1, -1, 22, 10 };             
         enemyAttackConfig configs[3] = {dBeam, kamehamehaWave, spiritB};
         EnemyAttack attackPool[30];
-        float speedMultiplier = 1;   // set by Game::levelChange, applies to attacks spawned from now on
+        float speedMultiplier = 1;   
         
         public:
         void setSpeedMultiplier(float m) {
