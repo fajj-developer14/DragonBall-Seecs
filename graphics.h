@@ -144,8 +144,13 @@ inline void unload() {
 
 // ---------------------------------------------------------------- small helpers
 
-inline float W() { return (float)GetScreenWidth(); }
-inline float H() { return (float)GetScreenHeight(); }
+// The game always draws at this fixed size into a render texture, which is then scaled to
+// fit the real window. That keeps it looking the same on every screen resolution.
+constexpr int VIRTUAL_W = 1300, VIRTUAL_H = 731;
+inline RenderTexture2D* frameTarget = nullptr;            // set while drawing a frame
+
+inline float W() { return (float)VIRTUAL_W; }
+inline float H() { return (float)VIRTUAL_H; }
 inline float U() { return H() / 1080.0f; }               // UI scale, 1.0 at 1080p
 
 inline float hash(float n) { float s = sinf(n * 12.9898f) * 43758.5453f; return s - floorf(s); }
@@ -221,6 +226,7 @@ inline const CachedText& cachedText(const char* t, float size, Color fill, Color
         EndScissorMode();
     }
     EndTextureMode();
+    if (frameTarget) BeginTextureMode(*frameTarget);     // resume drawing the game frame
     SetTextureFilter(c.rt.texture, TEXTURE_FILTER_BILINEAR);
     return textCache.emplace(key, c).first->second;
 }
@@ -690,11 +696,17 @@ inline void drawMainMenu(float longestTime = 0, float shortestTime = 0) {
     DrawRectangleRounded(r, 0.45f, 12, hover ? Color{255, 120, 0, 255} : Color{240, 95, 0, 255});
     DrawRectangleRounded({r.x + 6 * u, r.y + 5 * u, r.width - 12 * u, r.height * 0.48f}, 0.45f, 12, hover ? Color{255, 200, 70, 255} : Color{255, 170, 40, 255});
     DrawRectangleRoundedLinesEx(r, 0.45f, 12, 4 * u, hover ? WHITE : Color{255, 240, 200, 255});
-    float ps = 52 * u * grow;
-    Vector2 pm = measure("PLAY GAME", ps);
-    textOutlined("PLAY GAME", {r.x + (r.width - pm.x) / 2, r.y + (r.height - pm.y) / 2}, ps, WHITE, Color{110, 20, 0, 255}, 4 * u);
-    if (hover) SetMouseCursor(MOUSE_CURSOR_POINTING_HAND);
-    else SetMouseCursor(MOUSE_CURSOR_DEFAULT);
+    // The label is cached at one fixed size and scaled when drawn. Passing the pulsing size to the
+    // cache made a new render texture every frame, which made the menu flicker black.
+    float ps = 52 * u;
+    const CachedText& pt = cachedText("PLAY GAME", ps, WHITE, Color{110, 20, 0, 255}, 4 * u, false, BLANK);
+    float py = r.y + r.height / 2 - pt.size.y * grow / 2;
+    drawCached(pt, {r.x + (r.width - pt.size.x) / 2, py}, grow, 1);
+    static bool pointing = false;                       // only tell the OS when the cursor changes
+    if (hover != pointing) {
+        SetMouseCursor(hover ? MOUSE_CURSOR_POINTING_HAND : MOUSE_CURSOR_DEFAULT);
+        pointing = hover;
+    }
 
     // controls panel
     float kh = 46 * u;

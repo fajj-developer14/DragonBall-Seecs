@@ -1,5 +1,6 @@
 #include "raylib.h"
 #include "graphics.h"
+#include "rlgl.h"
 #include <ctime>
 #include <assert.h>
 #include <fstream>
@@ -73,7 +74,7 @@ class PlayerAttack
         }
         void update() {
             position.x += speed * GetFrameTime();
-            if (position.x > GetScreenWidth() + 50) isActive = false;
+            if (position.x > Gfx::VIRTUAL_W + 50) isActive = false;
         }
         void draw() {
             Gfx::drawPlayerShot(this, position, radius);
@@ -102,7 +103,7 @@ class Player {
     public:
 
     Player() {
-        position = {width-20.0f, static_cast<float>(GetScreenHeight()/2)};   //to place the player in the middle
+        position = {width-20.0f, static_cast<float>(Gfx::VIRTUAL_H/2)};   //to place the player in the middle
     }
     void attack() {
         for (int i = 0; i < 10; ++i) {
@@ -116,9 +117,9 @@ class Player {
         float dt = GetFrameTime();   
         if (timer < coolDown) timer += dt;
         if (IsKeyDown(KEY_W) && (position.y - speed*dt) > 0)  position.y -= speed * dt;
-        if (IsKeyDown(KEY_S) && (position.y + speed*dt + height + 1) < GetScreenHeight()) position.y += speed * dt;
+        if (IsKeyDown(KEY_S) && (position.y + speed*dt + height + 1) < Gfx::VIRTUAL_H) position.y += speed * dt;
         // if (IsKeyDown(KEY_A) && (position.x - speed*dt - radiusX - 1) > 0) position.x -= speed * dt;
-        // if (IsKeyDown(KEY_D) && (position.x + speed*dt + radiusX + 1) < GetScreenWidth()) position.x += speed * dt;
+        // if (IsKeyDown(KEY_D) && (position.x + speed*dt + radiusX + 1) < Gfx::VIRTUAL_W) position.x += speed * dt;
         while (IsKeyDown(KEY_ENTER) && timer >= coolDown) {
             attack();
             timer -= coolDown;
@@ -157,7 +158,7 @@ class Player {
     }
     void reset() {
         healthRemaining = maxHealth;
-        position = {width-20.0f, static_cast<float>(GetScreenHeight()/2)};
+        position = {width-20.0f, static_cast<float>(Gfx::VIRTUAL_H/2)};
         for (int i = 0; i < 10; ++i) {
             attackPool[i].deActivate();
             timer = 0;
@@ -254,7 +255,7 @@ class EnemyAttackManager {
             for(int i = 0; i < 30 && count < numOfAttacks; ++i) {
                 bool isUnique = true;
                 if (!attackPool[i].getIsActive()) {
-                    position = {GetScreenWidth() + 25.0f, GetRandomFloat(30.0, GetScreenHeight() - 30.0)};
+                    position = {Gfx::VIRTUAL_W + 25.0f, GetRandomFloat(30.0, Gfx::VIRTUAL_H - 30.0)};
                     enemyAttackConfig config = configs[attackType];
                     config.speed *= speedMultiplier;
                     attackPool[i].initialize(config, position);
@@ -311,7 +312,7 @@ class Enemy
         float slowAmp, slowFreq, fastAmp, fastFreq, phase;
 
         void randomizeMovement() {
-            float screenH = GetScreenHeight();
+            float screenH = Gfx::VIRTUAL_H;
             slowAmp = GetRandomFloat(0.05f, 0.08f) * screenH;
             slowFreq = GetRandomFloat(0.25f, 0.45f);   // full swings per second
             fastAmp = GetRandomFloat(0.012f, 0.03f) * screenH;
@@ -322,7 +323,7 @@ class Enemy
             moveTime += GetFrameTime();
             float y = baseY + slowAmp * sinf(2 * PI * slowFreq * moveTime + phase)
                             + fastAmp * sinf(2 * PI * fastFreq * moveTime + phase * 1.7f);
-            float minY = 10, maxY = GetScreenHeight() - config.height - 10;
+            float minY = 10, maxY = Gfx::VIRTUAL_H - config.height - 10;
             position.y = y < minY ? minY : (y > maxY ? maxY : y);
         }
     public:
@@ -386,9 +387,9 @@ class EnemyManager
     private:
         // {attack, position, width, height, health, attacks per cycle, cooldown (s)}
         // The first attack comes one cooldown in, so Frieza, Cell and Buu join the fight in that order.
-        enemyConfig friezaConfig = {deathBeam, {GetScreenWidth()-70.0f, GetScreenHeight() * 0.20f}, 40, 100, 240, 1, 1.1};  // one beam, often
-        enemyConfig cellConfig = {kamehameha, {GetScreenWidth()-70.0f, GetScreenHeight() * 0.50f}, 40, 100, 180, 2, 2.4};   // steady pairs
-        enemyConfig buuConfig = {spiritBall, {GetScreenWidth()-70.0f, GetScreenHeight() * 0.80f}, 40, 100, 300, 4, 3.4};    // big bursts, long pauses
+        enemyConfig friezaConfig = {deathBeam, {Gfx::VIRTUAL_W-70.0f, Gfx::VIRTUAL_H * 0.20f}, 40, 100, 240, 1, 1.1};  // one beam, often
+        enemyConfig cellConfig = {kamehameha, {Gfx::VIRTUAL_W-70.0f, Gfx::VIRTUAL_H * 0.50f}, 40, 100, 180, 2, 2.4};   // steady pairs
+        enemyConfig buuConfig = {spiritBall, {Gfx::VIRTUAL_W-70.0f, Gfx::VIRTUAL_H * 0.80f}, 40, 100, 300, 4, 3.4};    // big bursts, long pauses
         EnemyAttackManager& attackManager;
         Enemy enemies[3] = {Enemy(friezaConfig), Enemy(cellConfig), Enemy(buuConfig)};
         
@@ -554,6 +555,7 @@ class FileHandling {
 
 class Game {
     private:
+        RenderTexture2D target;   // the fixed-size frame everything is drawn into
         float timeSurvived = 0;
         int enemiesDefeated = 0;
         GameState gameState;
@@ -619,12 +621,39 @@ class Game {
             }
         }
         void draw() {
+            BeginTextureMode(target);
+            Gfx::frameTarget = &target;
+            ClearBackground(BLACK);
+            drawFrame();
+            Gfx::frameTarget = nullptr;
+            EndTextureMode();
+
+            // scale the fixed-size frame to fill the screen, keeping its shape (black bars if the
+            // screen is a different shape)
+            Rectangle dest = frameRect();
             BeginDrawing();
             ClearBackground(BLACK);
-
+            // Copy the frame with blending off. Semi-transparent drawing (clouds, glows, the HUD
+            // panel) lowers the frame's alpha, and blending it onto black would show dark patches
+            // and flicker wherever something see-through moves.
+            rlDrawRenderBatchActive();
+            rlDisableColorBlend();
+            DrawTexturePro(target.texture, {0, 0, (float)Gfx::VIRTUAL_W, -(float)Gfx::VIRTUAL_H},
+                           dest, {0, 0}, 0, WHITE);
+            rlDrawRenderBatchActive();
+            rlEnableColorBlend();
+            EndDrawing();
+        }
+        // Where the game frame sits in the window, in window pixels.
+        Rectangle frameRect() {
+            float sw = (float)GetScreenWidth(), sh = (float)GetScreenHeight();
+            float s = fminf(sw / Gfx::VIRTUAL_W, sh / Gfx::VIRTUAL_H);
+            float w = Gfx::VIRTUAL_W * s, h = Gfx::VIRTUAL_H * s;
+            return {(sw - w) / 2, (sh - h) / 2, w, h};
+        }
+        void drawFrame() {
             if (gameState == MainMenu) {
                 Gfx::drawMainMenu(records.getLongestTime(), records.getShortestTime());
-                EndDrawing();
                 return;
             }
             switch (gameState)
@@ -650,10 +679,15 @@ class Game {
             default:
                 break;
             }
-            EndDrawing();
         }
         void run() {
+            target = LoadRenderTexture(Gfx::VIRTUAL_W, Gfx::VIRTUAL_H);
+            SetTextureFilter(target.texture, TEXTURE_FILTER_BILINEAR);
             while(!WindowShouldClose()) {
+                // mouse positions come in window pixels; map them back to game coordinates
+                Rectangle f = frameRect();
+                SetMouseOffset((int)-f.x, (int)-f.y);
+                SetMouseScale(Gfx::VIRTUAL_W / f.width, Gfx::VIRTUAL_H / f.height);
                 update();
                 draw();
             }
@@ -671,15 +705,15 @@ class Game {
 };
 
 int main() {
-    const int screenWidth = 1300, screenHeight = 731;
     SetConfigFlags(FLAG_WINDOW_UNDECORATED);   // borderless
-    InitWindow(screenWidth, screenHeight, "Dragon Ball: SEECS");
+    InitWindow(Gfx::VIRTUAL_W, Gfx::VIRTUAL_H, "Dragon Ball: SEECS");
 
+    // fill the whole monitor with a borderless window. The game itself is always drawn at
+    // VIRTUAL_W x VIRTUAL_H and scaled up, so it looks the same on every screen size.
     int monitor = GetCurrentMonitor();
     Vector2 monitorPos = GetMonitorPosition(monitor);
-    //to center the screen
-    SetWindowPosition((int)monitorPos.x + (GetMonitorWidth(monitor) - screenWidth) / 2,
-                      (int)monitorPos.y + (GetMonitorHeight(monitor) - screenHeight) / 2);
+    SetWindowSize(GetMonitorWidth(monitor), GetMonitorHeight(monitor));
+    SetWindowPosition((int)monitorPos.x, (int)monitorPos.y);
     SetTargetFPS(60);
     Gfx::load();
     Game game;
