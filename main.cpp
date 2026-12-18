@@ -2,6 +2,7 @@
 #include "graphics.h"
 #include <ctime>
 #include <assert.h>
+#include <fstream>
 
 using namespace std;
 
@@ -517,6 +518,7 @@ class Game {
         EnemyAttackManager attackManager;
         EnemyManager enemies;
         CollisionManager collision;
+        string fileName = "record.txt";
 
 
         const float levelDuration = 15;

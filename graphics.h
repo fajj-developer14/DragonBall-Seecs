@@ -30,7 +30,9 @@ struct Anim {
 
 // Goku.png
 inline const Rectangle gokuIdle[]     = {{27,30,51,53}, {89,31,51,52}, {150,32,51,51}, {89,31,51,52}};
-inline const Rectangle gokuAttack[]   = {{679,1392,40,63}, {732,1389,36,68}, {776,1386,35,73}, {826,1411,43,43}};
+// One-handed ki blast: pull the hand back, then push the open palm out towards the right.
+inline const Rectangle gokuAttack[]   = {{40,1169,33,60}, {143,1166,36,68}, {143,1166,36,68}, {143,1166,36,68}};
+inline const float     gokuAttackX[]  = {17, 14, 14, 14};
 inline const Rectangle gokuBomb[]     = {{949,1404,54,54}, {1012,1402,58,59}};          // Spirit Bomb ball
 inline const Rectangle gokuVictory[]  = {{282,2413,30,59}, {331,2413,35,58}, {381,2394,28,75}};
 inline const Rectangle gokuKnockedOut = {567,2360,72,27};
@@ -40,7 +42,10 @@ inline const Rectangle friezaIdle[]   = {{27,21,45,64}, {84,21,47,64}, {138,21,4
 inline const Rectangle friezaAttack[] = {{553,1325,52,63}, {612,1325,50,65}, {670,1325,46,65}, {670,1325,46,65}};
 // PerfectCell.png
 inline const Rectangle cellIdle[]     = {{42,17,39,80}, {98,16,39,81}, {155,16,39,81}, {98,16,39,81}};
-inline const Rectangle cellAttack[]   = {{46,1890,41,76}, {102,1890,51,77}, {165,1890,49,77}, {225,1890,55,76}};
+// Kamehameha: crouch and cup both hands at the side, then thrust both palms forward. Same side stance
+// in both frames, so the body does not turn.
+inline const Rectangle cellAttack[]   = {{333,2311,61,64}, {405,2306,66,67}, {405,2306,66,67}, {405,2306,66,67}};
+inline const float     cellAttackX[]  = {34, 40, 40, 40};
 // SuperBuu.png
 inline const Rectangle buuIdle[]      = {{59,21,26,73}, {101,21,26,73}, {145,22,27,72}, {101,21,26,73}};
 // Buu fights from a side stance and only pushes his arm out to fire: both frames share the same body.
@@ -68,9 +73,9 @@ struct CharacterArt {
 };
 
 inline const CharacterArt art[CharacterCount] = {
-    {"Goku.png",        "GOKU",      {gokuIdle, 4, 0.16f},   {gokuAttack, 4, 0.08f},   86,  false, RED},
+    {"Goku.png",        "GOKU",      {gokuIdle, 4, 0.16f},   {gokuAttack, 4, 0.08f, gokuAttackX}, 86,  false, RED},
     {"Frieza.png",      "FRIEZA",    {friezaIdle, 4, 0.18f}, {friezaAttack, 4, 0.11f}, 118, true,  GREEN},
-    {"PerfectCell.png", "CELL",      {cellIdle, 4, 0.17f},   {cellAttack, 4, 0.08f},   122, true,  GREEN},
+    {"PerfectCell.png", "CELL",      {cellIdle, 4, 0.17f},   {cellAttack, 4, 0.09f, cellAttackX}, 122, true,  GREEN},
     {"SuperBuu.png",    "MAJIN BUU", {buuStance, 1, 1.0f, buuStanceX}, {buuAttack, 5, 0.07f, buuAttackX}, 118, true,  GREEN},
 };
 
@@ -671,7 +676,7 @@ inline void drawMainMenu() {
     DrawRectangleRounded(ribbon, 0.3f, 8, Color{200, 20, 30, 255});
     DrawRectangleRoundedLinesEx(ribbon, 0.3f, 8, 4 * u, Color{255, 220, 120, 255});
     textCentered("SEECS", W() / 2, subY, 84 * u, WHITE, Color{90, 0, 0, 255}, 4 * u);
-    textCentered("SURVIVE THE VILLAINS OF THE DRAGON WORLD", W() / 2, ribbon.y + ribbon.height + 16 * u, 26 * u,
+    textCentered("SURVIVE THE VILLAINS OF DRAGON BALL Z", W() / 2, ribbon.y + ribbon.height + 16 * u, 26 * u,
                  RAYWHITE, Color{20, 10, 40, 255}, 2.5f * u);
 
     // PLAY GAME button
@@ -763,7 +768,7 @@ inline void drawGameOverScreen(float timeSurvived, int enemiesDefeated) {
     float size = 190 * u;
     textLogo("GAME OVER", W() / 2, H() * 0.10f + drop, size, Color{255, 70, 50, 255}, Color{170, 0, 20, 255}, Color{25, 0, 0, 255}, 8 * u,
              in, 1 + 0.02f * sinf(screenTime * 3));
-    textCentered("Goku has fallen...", W() / 2, H() * 0.10f + size * 1.02f + drop, 34 * u, Color{255, 200, 190, 255}, BLACK, 2.5f * u, in);
+    textCentered("You Lost...", W() / 2, H() * 0.10f + size * 1.02f + drop, 34 * u, Color{255, 200, 190, 255}, BLACK, 2.5f * u, in);
 
     drawStatsPanel(H() * 0.62f, timeSurvived, enemiesDefeated, Color{255, 90, 70, 255});
     drawEndInstructions(H() * 0.62f + 180 * u);
@@ -808,7 +813,7 @@ inline void drawVictoryScreen(float timeSurvived, int enemiesDefeated) {
     float pop = in < 1 ? 0.6f + 0.4f * in : 1 + 0.03f * sinf(t * 3);
     textLogo("VICTORY!", W() / 2, H() * 0.06f + (1 - pop) * 100 * u, 200 * u, Color{255, 255, 170, 255}, Color{255, 190, 20, 255}, Color{110, 40, 0, 255}, 9 * u,
              in, pop);
-    textCentered("The villains have been defeated!", W() / 2, H() * 0.06f + 200 * u * 1.02f, 36 * u, WHITE, Color{90, 25, 0, 255}, 4.5f * u);
+    textCentered("You are the next FOCP teacher!", W() / 2, H() * 0.06f + 200 * u * 1.02f, 36 * u, WHITE, Color{90, 25, 0, 255}, 4.5f * u);
 
     drawStatsPanel(H() * 0.66f, timeSurvived, enemiesDefeated, Color{255, 210, 60, 255});
     drawEndInstructions(H() * 0.66f + 180 * u);
