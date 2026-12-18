@@ -635,7 +635,7 @@ inline void drawStanding(Character c, const Rectangle& f, Vector2 feet, float he
     drawFrame(c, f, {feet.x - f.width * s / 2, feet.y - f.height * s, f.width * s, f.height * s}, flip);
 }
 
-inline void drawMainMenu() {
+inline void drawMainMenu(float longestTime = 0, float shortestTime = 0) {
     screenTick(0);
     float u = U();
     float t = (float)GetTime();
@@ -711,6 +711,12 @@ inline void drawMainMenu() {
         keyCap(keys[i], x, y, kh);
         text(what[i], {x + 150 * u, y + (kh - 30 * u) / 2}, 30 * u, RAYWHITE);
     }
+
+    // victory times, read from records.txt
+    std::string longest = formatTime(longestTime);
+    std::string shortest = formatTime(shortestTime);
+    textCentered(TextFormat("LONGEST VICTORY  %s     SHORTEST VICTORY  %s", longest.c_str(), shortest.c_str()),
+                 W() / 2, panel.y + panel.height + 24 * u, 28 * u, Color{255, 220, 120, 255}, Color{20, 10, 0, 255}, 2.5f * u);
 
     float blink = 0.75f + 0.25f * sinf(t * 5);
     textCentered("PRESS ENTER OR CLICK PLAY GAME", W() / 2, H() - 46 * u, 26 * u, Color{255, 235, 160, 255}, Color{40, 10, 0, 255}, 3 * u, blink);

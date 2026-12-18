@@ -92,7 +92,7 @@ class Player {
     int speed = 520;     //px per second: quick enough to slip between attacks
     int maxHealth = 200;
     int healthRemaining = maxHealth;
-    float coolDown = 0.6;    //seconds between shots: ~20 dps, so the three enemies (720 HP) take 35s+ of clean hits
+    float coolDown = 0.8;  
     float timer = 0;
     int attackDamage = 12;
     float attackSpeed = 1100;
@@ -509,6 +509,42 @@ void drawGameOverScreen(float timeSurvived = 0, int enemiesDefeated = 0) {
     Gfx::drawGameOverScreen(timeSurvived, enemiesDefeated);
 }
    
+class FileHandling {
+    private:
+        string fileName = "records.txt";
+    public:
+        FileHandling() {
+            fstream file(fileName, ios::out | ios::__noreplace);
+            if (!file.is_open()) file.close();
+    }
+         void appendTime(float time) {
+            ofstream file(fileName, ios::app);
+            assert(file.is_open());
+            file << to_string(time) << endl;
+            file.close();
+        }
+        float getShortestTime() {
+            ifstream file(fileName, ios::in);
+            float time = 10000, n;
+            while(file >> n) {
+                if (n < time) time = n;
+            }
+            file.close();
+            if (time == 10000) return 0; //in case the file is empty
+            return time;
+        }
+        float getLongestTime() {
+            ifstream file(fileName, ios::in);
+            float time = -1, n;
+            while(file >> n) {
+                if (n > time) time = n;
+            }
+            file.close();
+            if (time == -1) return 0;
+            return time;
+        }
+};
+
 class Game {
     private:
         float timeSurvived = 0;
@@ -518,8 +554,7 @@ class Game {
         EnemyAttackManager attackManager;
         EnemyManager enemies;
         CollisionManager collision;
-        string fileName = "record.txt";
-
+        FileHandling records;
 
         const float levelDuration = 15;
         const int maxLevel = 5;
@@ -563,6 +598,7 @@ class Game {
 
                 if(player.isDead() || enemies.areDead()) {
                     gameState = player.isDead() ? Defeated : Victory;
+                    if (gameState == Victory) records.appendTime(timeSurvived);
                     for (int i = 0; i < 3; ++i) {
                         if(!enemies.getEnemies()[i].getIsActive()) ++enemiesDefeated;
                     }
@@ -582,7 +618,7 @@ class Game {
             ClearBackground(BLACK);
 
             if (gameState == MainMenu) {
-                Gfx::drawMainMenu();
+                Gfx::drawMainMenu(records.getLongestTime(), records.getShortestTime());
                 EndDrawing();
                 return;
             }
