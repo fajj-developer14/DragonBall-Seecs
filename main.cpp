@@ -32,17 +32,17 @@ Gfx::Character characterOf(AttackType type) {
 struct enemyAttackConfig {
     AttackType attackType;
     float speed;
-    int width;
-    int height;
-    int radius;
+    float width;
+    float height;
+    float radius;
     int damage;
 };
 
 struct enemyConfig {
     AttackType attackType;
     Vector2 position;  //for rectangles, i am taking this to be the centre of the rectangle, but raylib uses top right
-    int width;
-    int height;
+    float width;
+    float height;
     int health;
     int attackNum;
     float cooldown;
@@ -53,7 +53,7 @@ class PlayerAttack
 {
     private:
         Vector2 position;
-        int radius;
+        float radius;
         float speed;
         int damage;
         bool isActive = false;
@@ -87,12 +87,12 @@ class PlayerAttack
 class Player {
   private:
     Vector2 position;
-    int width = 30;
-    int height = 70;
+    float width = 30;
+    float height = 70;
     int speed = 520;     //px per second: quick enough to slip between attacks
     int maxHealth = 200;
     int healthRemaining = maxHealth;
-    float coolDown = 0.8;  
+    float coolDown = 0.75;  
     float timer = 0;
     int attackDamage = 12;
     float attackSpeed = 1100;
@@ -102,7 +102,7 @@ class Player {
     public:
 
     Player() {
-        position = {width-20, static_cast<float>(GetScreenHeight()/2)};   //to place the player in the middle
+        position = {width-20.0f, static_cast<float>(GetScreenHeight()/2)};   //to place the player in the middle
     }
     void attack() {
         for (int i = 0; i < 10; ++i) {
@@ -113,7 +113,7 @@ class Player {
         }
     }
     void update() {
-        float dt = GetFrameTime();   //get the time duration from the last frame in seconds
+        float dt = GetFrameTime();   
         if (timer < coolDown) timer += dt;
         if (IsKeyDown(KEY_W) && (position.y - speed*dt) > 0)  position.y -= speed * dt;
         if (IsKeyDown(KEY_S) && (position.y + speed*dt + height + 1) < GetScreenHeight()) position.y += speed * dt;
@@ -157,7 +157,7 @@ class Player {
     }
     void reset() {
         healthRemaining = maxHealth;
-        position = {width-20, static_cast<float>(GetScreenHeight()/2)};
+        position = {width-20.0f, static_cast<float>(GetScreenHeight()/2)};
         for (int i = 0; i < 10; ++i) {
             attackPool[i].deActivate();
             timer = 0;
@@ -254,7 +254,7 @@ class EnemyAttackManager {
             for(int i = 0; i < 30 && count < numOfAttacks; ++i) {
                 bool isUnique = true;
                 if (!attackPool[i].getIsActive()) {
-                    position = {GetScreenWidth() + 25, GetRandomValue(30, GetScreenHeight() - 30)};
+                    position = {GetScreenWidth() + 25.0f, GetRandomFloat(30.0, GetScreenHeight() - 30.0)};
                     enemyAttackConfig config = configs[attackType];
                     config.speed *= speedMultiplier;
                     attackPool[i].initialize(config, position);
@@ -386,9 +386,9 @@ class EnemyManager
     private:
         // {attack, position, width, height, health, attacks per cycle, cooldown (s)}
         // The first attack comes one cooldown in, so Frieza, Cell and Buu join the fight in that order.
-        enemyConfig friezaConfig = {deathBeam, {GetScreenWidth()-70, GetScreenHeight() * 0.20f}, 40, 100, 240, 1, 1.1};  // one beam, often
-        enemyConfig cellConfig = {kamehameha, {GetScreenWidth()-70, GetScreenHeight() * 0.50f}, 40, 100, 180, 2, 2.4};   // steady pairs
-        enemyConfig buuConfig = {spiritBall, {GetScreenWidth()-70, GetScreenHeight() * 0.80f}, 40, 100, 300, 4, 3.4};    // big bursts, long pauses
+        enemyConfig friezaConfig = {deathBeam, {GetScreenWidth()-70.0f, GetScreenHeight() * 0.20f}, 40, 100, 240, 1, 1.1};  // one beam, often
+        enemyConfig cellConfig = {kamehameha, {GetScreenWidth()-70.0f, GetScreenHeight() * 0.50f}, 40, 100, 180, 2, 2.4};   // steady pairs
+        enemyConfig buuConfig = {spiritBall, {GetScreenWidth()-70.0f, GetScreenHeight() * 0.80f}, 40, 100, 300, 4, 3.4};    // big bursts, long pauses
         EnemyAttackManager& attackManager;
         Enemy enemies[3] = {Enemy(friezaConfig), Enemy(cellConfig), Enemy(buuConfig)};
         
@@ -421,6 +421,13 @@ class EnemyManager
         }
         Enemy* getEnemies() {
             return enemies;
+        }
+        int enemiesDefeated() {
+            int count = 0;
+            for (int i = 0; i < 3; ++i) {
+                if(!enemies[i].getIsActive()) ++count;
+            } 
+            return count;
         }
         bool areDead() {
             for (int i =0; i < 3; ++i) {
@@ -556,8 +563,8 @@ class Game {
         CollisionManager collision;
         FileHandling records;
 
-        const float levelDuration = 15;
-        const int maxLevel = 5;
+        const float levelDuration = 20;
+        const int maxLevel = 6;
         const float cooldownStep = 0.9;
         const float attackSpeedStep = 0.06;
         int level = 0;
@@ -599,9 +606,7 @@ class Game {
                 if(player.isDead() || enemies.areDead()) {
                     gameState = player.isDead() ? Defeated : Victory;
                     if (gameState == Victory) records.appendTime(timeSurvived);
-                    for (int i = 0; i < 3; ++i) {
-                        if(!enemies.getEnemies()[i].getIsActive()) ++enemiesDefeated;
-                    }
+                    enemiesDefeated = enemies.enemiesDefeated();
                 }
                 break;
             case Defeated:
