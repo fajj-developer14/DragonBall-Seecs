@@ -671,7 +671,15 @@ class Game {
 };
 
 int main() {
-    InitWindow(0, 0, "Dragon Ball: SEECS");
+    const int screenWidth = 1300, screenHeight = 731;
+    SetConfigFlags(FLAG_WINDOW_UNDECORATED);   // borderless
+    InitWindow(screenWidth, screenHeight, "Dragon Ball: SEECS");
+
+    int monitor = GetCurrentMonitor();
+    Vector2 monitorPos = GetMonitorPosition(monitor);
+    //to center the screen
+    SetWindowPosition((int)monitorPos.x + (GetMonitorWidth(monitor) - screenWidth) / 2,
+                      (int)monitorPos.y + (GetMonitorHeight(monitor) - screenHeight) / 2);
     SetTargetFPS(60);
     Gfx::load();
     Game game;
