@@ -564,6 +564,12 @@ class Game {
         EnemyManager enemies;
         CollisionManager collision;
         FileHandling records;
+        float longestTime = 0, shortestTime = 0;   // read from the file only when they can change
+
+        void loadRecords() {
+            longestTime = records.getLongestTime();
+            shortestTime = records.getShortestTime();
+        }
 
         const float levelDuration = 20;
         const int maxLevel = 6;
@@ -585,6 +591,7 @@ class Game {
     public:
         Game(): enemies(attackManager), collision(player, enemies, attackManager) {
             gameState = MainMenu;
+            loadRecords();
         }
         void update() {
             switch (gameState)
@@ -607,7 +614,7 @@ class Game {
 
                 if(player.isDead() || enemies.areDead()) {
                     gameState = player.isDead() ? Defeated : Victory;
-                    if (gameState == Victory) records.appendTime(timeSurvived);
+                    if (gameState == Victory) { records.appendTime(timeSurvived); loadRecords(); }
                     enemiesDefeated = enemies.enemiesDefeated();
                 }
                 break;
@@ -653,7 +660,7 @@ class Game {
         }
         void drawFrame() {
             if (gameState == MainMenu) {
-                Gfx::drawMainMenu(records.getLongestTime(), records.getShortestTime());
+                Gfx::drawMainMenu(longestTime, shortestTime);
                 return;
             }
             switch (gameState)
@@ -683,6 +690,7 @@ class Game {
         void run() {
             target = LoadRenderTexture(Gfx::VIRTUAL_W, Gfx::VIRTUAL_H);
             SetTextureFilter(target.texture, TEXTURE_FILTER_BILINEAR);
+            Gfx::warmHud(maxLevel);
             while(!WindowShouldClose()) {
                 // mouse positions come in window pixels; map them back to game coordinates
                 Rectangle f = frameRect();
@@ -705,7 +713,7 @@ class Game {
 };
 
 int main() {
-    SetConfigFlags(FLAG_WINDOW_UNDECORATED);   // borderless
+    SetConfigFlags(FLAG_WINDOW_UNDECORATED | FLAG_VSYNC_HINT);   // borderless; vsync stops tearing
     InitWindow(Gfx::VIRTUAL_W, Gfx::VIRTUAL_H, "Dragon Ball: SEECS");
 
     // fill the whole monitor with a borderless window. The game itself is always drawn at

@@ -205,7 +205,6 @@ inline const CachedText& cachedText(const char* t, float size, Color fill, Color
     std::string key = TextFormat("%s|%.1f|%08x|%08x|%.1f|%d|%08x", t, size, ColorToInt(fill), ColorToInt(outline), thick, logo, ColorToInt(bottom));
     auto it = textCache.find(key);
     if (it != textCache.end()) return it->second;
-    if (textCache.size() > 300) clearTextCache();     // the timer adds one entry per second
 
     Vector2 m = measure(t, size);
     float pad = thick * 2.5f + 4;
@@ -542,10 +541,48 @@ inline const char* formatTime(float seconds) {
 inline void drawHud(float timeSurvived, int level = 0, int maxLevel = 0) {
     float u = fmaxf(U(), 0.7f);
     textCentered("DRAGON BALL SEECS", W() / 2, 10 * u, 26 * u, Color{255, 200, 40, 255}, Color{90, 20, 0, 255}, 2.5f * u);
-    textCentered(formatTime(timeSurvived), W() / 2, 42 * u, 34 * u, RAYWHITE, Color{10, 10, 30, 255}, 3 * u);
+    // The timer is built from one cached texture per character, so no new texture has to be
+    // made every second (making one mid-frame stalls the GPU and caused flicker and hitches).
+    {
+        const char* t = formatTime(timeSurvived);
+        float size = 34 * u, thick = 3 * u, total = 0;
+        const CachedText* glyphs[16];
+        int n = 0;
+        for (const char* ch = t; *ch && n < 16; ++ch, ++n) {
+            char one[2] = {*ch, 0};
+            glyphs[n] = &cachedText(one, size, RAYWHITE, Color{10, 10, 30, 255}, thick, false, BLANK);
+            total += glyphs[n]->size.x + spacing(size);
+        }
+        total -= spacing(size);
+        float x = W() / 2 - total / 2;
+        for (int i = 0; i < n; ++i) {
+            drawCached(*glyphs[i], {x, 42 * u}, 1, 1);
+            x += glyphs[i]->size.x + spacing(size);
+        }
+    }
     const char* lv = level >= maxLevel ? TextFormat("ENEMY POWER  LV %d  MAX", level + 1) : TextFormat("ENEMY POWER  LV %d", level + 1);
     Color c = level >= maxLevel ? Color{255, 90, 90, 255} : Color{255, 200, 40, 255};
     textCentered(lv, W() / 2, 80 * u, 18 * u, c, Color{10, 10, 30, 255}, 2 * u);
+}
+
+// Builds every HUD text texture up front (call once after load, outside of any drawing) so
+// none has to be created in the middle of a game frame.
+inline void warmHud(int maxLevel) {
+    float u = fmaxf(U(), 0.7f);
+    const char* chars = "0123456789:";
+    for (const char* ch = chars; *ch; ++ch) {
+        char one[2] = {*ch, 0};
+        cachedText(one, 34 * u, RAYWHITE, Color{10, 10, 30, 255}, 3 * u, false, BLANK);
+    }
+    cachedText("DRAGON BALL SEECS", 26 * u, Color{255, 200, 40, 255}, Color{90, 20, 0, 255}, 2.5f * u, false, BLANK);
+    cachedText(art[Goku].name, 30 * u, Color{255, 170, 40, 255}, Color{60, 20, 0, 255}, 2.5f * u, false, BLANK);
+    for (int lv = 0; lv <= maxLevel; ++lv) {
+        const char* t = lv >= maxLevel ? TextFormat("ENEMY POWER  LV %d  MAX", lv + 1) : TextFormat("ENEMY POWER  LV %d", lv + 1);
+        Color c = lv >= maxLevel ? Color{255, 90, 90, 255} : Color{255, 200, 40, 255};
+        cachedText(t, 18 * u, c, Color{10, 10, 30, 255}, 2 * u, false, BLANK);
+    }
+    for (int c = Frieza; c < CharacterCount; ++c)
+        cachedText(art[c].name, 17, RAYWHITE, Color{40, 0, 40, 255}, 2, false, BLANK);
 }
 
 // ---------------------------------------------------------------- backgrounds
